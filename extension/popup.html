@@ -1,0 +1,75 @@
+
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>NeuroEase Demo</title>
+    <style>
+      body{font-family: Arial, sans-serif; padding:12px; width:360px;}
+      textarea{width:100%;height:90px}
+      button{margin-top:8px;padding:8px 12px}
+      .result{background:#f6f6f7;padding:8px;margin-top:8px;border-radius:6px;white-space:pre-wrap;max-height:200px;overflow:auto;}
+      .small{font-size:12px;color:#444}
+    </style>
+  </head>
+  <body>
+    <h3>NeuroEase — Demo</h3>
+    <label for="inputText">Selected text / paste here:</label>
+    <textarea id="inputText">Paste text to summarize or rewrite here.</textarea>
+    <div>
+      <button id="summarizeBtn">Summarize</button>
+      <button id="rewriteBtn">Rewrite (professional)</button>
+      <button id="wcagBtn">Run WCAG Scan</button>
+    </div>
+    <div class="small">Note: Backend must run on http://localhost:8000 for full demo; Axe-core runs in page and will post results.</div>
+    <div class="result" id="result">Result will show here...</div>
+
+    <script>
+      const resultEl = document.getElementById('result');
+      const host = 'http://localhost:8000'; // backend must be running here for demo
+
+      document.getElementById('summarizeBtn').addEventListener('click', async ()=>{
+        const text = document.getElementById('inputText').value;
+        resultEl.textContent = 'Loading...';
+        try{
+          const res = await fetch(host + '/api/summarize', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text})
+          });
+          const json = await res.json();
+          resultEl.textContent = json.summary || JSON.stringify(json,null,2);
+        }catch(e){ resultEl.textContent = 'Error: '+e.message; }
+      });
+      document.getElementById('rewriteBtn').addEventListener('click', async ()=>{
+        const text = document.getElementById('inputText').value;
+        resultEl.textContent = 'Loading...';
+        try{
+          const res = await fetch(host + '/api/rewrite', {
+            method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text, style:'professional'}) 
+          });
+          const json = await res.json();
+          resultEl.textContent = json.rewrite || JSON.stringify(json,null,2);
+        }catch(e){ resultEl.textContent = 'Error: '+e.message; }
+      });
+      document.getElementById('wcagBtn').addEventListener('click', async ()=>{
+        resultEl.textContent = 'Running WCAG scan on active tab...';
+        try{
+          // request content script to run (it runs automatically on page load; this tries to re-invoke)
+          chrome.tabs.query({active:true,currentWindow:true}, function(tabs){
+            chrome.scripting.executeScript({target:{tabId:tabs[0].id}, func:()=>{ /* no-op */ }});
+          });
+        }catch(e){
+          resultEl.textContent = 'Error: ' + e.message;
+        }
+      });
+
+      // Listen for postMessage from content script (injected into page)
+      window.addEventListener('message', (ev)=>{
+        if(ev.source !== window) return;
+        const msg = ev.data;
+        if(msg && msg.source === 'neuroease-axe'){
+          resultEl.textContent = JSON.stringify(msg.payload, null, 2);
+        }
+      });
+    </script>
+  </body>
+</html>
